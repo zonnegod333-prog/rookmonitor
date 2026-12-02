@@ -1,0 +1,22 @@
+<!doctype html><html lang="nl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RookMonitor</title><style>*{box-sizing:border-box}body{margin:0 auto;max-width:520px;padding:24px;background:#f6f3eb;color:#193d36;font:17px/1.5 system-ui}h1{letter-spacing:-2px}section,details{background:white;border-radius:18px;padding:18px;margin:14px 0}button,input,select{font:inherit;padding:10px;border-radius:9px}button{background:#17614d;color:white;border:0;cursor:pointer;margin:4px}input,select{border:1px solid #aaa;max-width:100%}strong{font-size:32px}label{display:block;margin:12px 0}summary{cursor:pointer;font-weight:bold}#notice{color:#883718}</style><h1>RookMonitor</h1><section><small>VANDAAG</small><br><strong id="total"></strong><p id="split"></p><button onclick="logSmoke('Sigaret')">+ Sigaret</button><button onclick="logSmoke('Shagje')">+ Shagje</button><p><button id="undo">Laatste telling terugnemen</button></p></section><p role="alert" id="notice"></p><section><b>Mijn plan</b><p id="plan"></p></section><details><summary>Aankopen in euro</summary><form id="buy"><label>Product <select id="product"><option>Shag</option><option>Sigaretten</option><option>Vloeitjes of filters</option></select></label><label>Betaald (?) <input id="price" type="number" step=".01" min=".01" required></label><label id="quantityLabel">Hoeveelheid (gram of stuks) <input id="qty" type="number" step=".1" min=".1" required></label><button>Aankoop opslaan</button></form><p id="cost"></p></details><details><summary>Mijn overzicht</summary><div id="history"></div></details><script>
+const el=id=>document.getElementById(id);
+const key='rookmonitor-v1';
+const day=t=>{const d=new Date(t);return Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/86400000};
+let data={start:day(Date.now()),events:[],buys:[]}, readable=true;
+try{const saved=localStorage.getItem(key);if(saved)data=JSON.parse(saved)}catch{readable=false;el('notice').textContent='Opslag is niet beschikbaar. Open het bestand in je normale browser.'}
+function save(next){try{if(!readable)throw Error();localStorage.setItem(key,JSON.stringify(next));data=next;render();return true}catch{el('notice').textContent='Opslaan mislukt. Deze invoer is niet geregistreerd.';return false}}
+function logSmoke(type){save({...data,events:[...data.events,{time:Date.now(),type}]})}
+el('undo').onclick=()=>save({...data,events:data.events.slice(0,-1)});
+el('buy').onsubmit=e=>{e.preventDefault();if(save({...data,buys:[...data.buys,{time:Date.now(),product:el('product').value,cents:Math.round(Number(el('price').value)*100),qty:Number(el('qty').value)}]}))e.target.reset()};
+const euro=c=>new Intl.NumberFormat('nl-NL',{style:'currency',currency:'EUR'}).format(c/100);
+function render(){const now=day(Date.now()),age=now-data.start;
+const today=data.events.filter(e=>day(e.time)===now), cigarettes=today.filter(e=>e.type==='Sigaret').length;
+el('total').textContent=today.length+' gerookt';el('split').textContent=cigarettes+' sigaretten � '+(today.length-cigarettes)+' shagjes';el('undo').disabled=!data.events.length;
+const base=data.events.filter(e=>day(e.time)<data.start+7).length/7;
+el('plan').textContent=age<7?'Meetweek � dag '+(age+1)+' van 7. E�n tik bij het opsteken is genoeg.':base===0?'In de meetweek zijn geen rookmomenten geregistreerd.': 'Je meetweekgemiddelde was '+base.toFixed(1)+' per dag. Voorgesteld dagdoel deze week: '+Math.ceil(base*Math.max(0,4-Math.floor(age/7))/4)+'. Elke week daalt het doel met een kwart van je gemiddelde, tot nul.';
+el('cost').textContent='Totaal uitgegeven: '+euro(data.buys.reduce((s,b)=>s+b.cents,0));
+el('history').replaceChildren();const rows=[...data.events.map(e=>({...e,label:e.type})),...data.buys.map(b=>({...b,label:b.product+' � '+b.qty+(b.product==='Shag'?' g':' st.')+' � '+euro(b.cents)}))].sort((a,b)=>b.time-a.time);
+for(const row of rows){const p=document.createElement('p');p.textContent=new Date(row.time).toLocaleString('nl-NL',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+' � '+row.label;el('history').append(p)}}
+render();if(readable)save(data);setInterval(render,60000);
+</script></html>
+
